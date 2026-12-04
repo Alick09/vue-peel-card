@@ -17,6 +17,7 @@
     radius      Number   corner radius (18)
     background  String   "table" color; by default taken from the CSS of the nearest ancestor with a background
     padding     Number   gap between the card and the component edges (16)
+    vignette    Boolean  darken the table toward the edges and add a faint grain over it (false)
     maxScale    Number   maximum zoom (1.35)
     hint        Boolean  show a wiggle hint on start (true)
     clickPeel   Boolean  a click or tap peels the card from the pressed edge (false)
@@ -149,11 +150,11 @@ void main(){
 
 const VS_FLOOR = `attribute vec2 aPos; void main(){ gl_Position = vec4(aPos,0.0,1.0); }`
 const fsFloor = RAD => `${common(RAD)}
-uniform sampler2D uBase; uniform vec2 uView; uniform float uScale, uAlpha; uniform vec3 uBg;
+uniform sampler2D uBase; uniform vec2 uView; uniform float uScale, uAlpha, uVig; uniform vec3 uBg;
 void main(){
   vec2 q = (gl_FragCoord.xy - 0.5*uView)/uScale;
   vec2 sc = gl_FragCoord.xy/uView - 0.5;
-  vec3 col = uBg*(1.0 - 0.22*dot(sc,sc)*2.0) + (hash(gl_FragCoord.xy)-0.5)*0.012;
+  vec3 col = uBg*(1.0 - 0.22*dot(sc,sc)*2.0*uVig) + (hash(gl_FragCoord.xy)-0.5)*0.012*uVig;
   float dsh = sdRR(q - vec2(0.0,-14.0), uHalf, ${RAD.toFixed(1)});
   col *= 1.0 - 0.30*(1.0 - smoothstep(-20.0, 34.0, dsh));
   float dc = sdRR(q - vec2(0.0,-2.0), uHalf, ${RAD.toFixed(1)});
@@ -178,6 +179,7 @@ export default {
     background: { type: String, default: '' },
     padding: { type: Number, default: 16 },
     maxScale: { type: Number, default: 1.35 },
+    vignette: { type: Boolean, default: false },
     hint: { type: Boolean, default: true },
     clickPeel: { type: Boolean, default: false },
     label: { type: String, default: 'Card: drag the edge to peel it off' },
@@ -544,7 +546,7 @@ export default {
         // 1) table + bottom card + shadows
         gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND)
         gl.useProgram(pFloor); setCommon(pFloor, gm, u)
-        gl.uniform3f(pFloor.loc.uBg, bg[0], bg[1], bg[2]); gl.uniform1f(pFloor.loc.uAlpha, st.alpha)
+        gl.uniform3f(pFloor.loc.uBg, bg[0], bg[1], bg[2]); gl.uniform1f(pFloor.loc.uAlpha, st.alpha); gl.uniform1f(pFloor.loc.uVig, props.vignette ? 1 : 0)
         gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, B.tex); gl.uniform1i(pFloor.loc.uBase, 0)
         gl.bindBuffer(gl.ARRAY_BUFFER, quadVB)
         gl.enableVertexAttribArray(pFloor.aPos); gl.vertexAttribPointer(pFloor.aPos, 2, gl.FLOAT, false, 0, 0)

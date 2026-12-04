@@ -18,6 +18,7 @@ export interface PeelCardProps {
   background?: string
   padding?: number
   maxScale?: number
+  vignette?: boolean
   hint?: boolean
   clickPeel?: boolean
   label?: string

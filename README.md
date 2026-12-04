@@ -89,6 +89,7 @@ a fallback is drawn: the `bg` color and plain text.
 | `background` | `string` | from parent CSS | "table" color |
 | `padding` | `number` | `16` | gap between the card and the component edges |
 | `maxScale` | `number` | `1.35` | maximum zoom |
+| `vignette` | `boolean` | `false` | darken the table toward the edges and add a faint grain |
 | `hint` | `boolean` | `true` | edge wiggle on start |
 | `clickPeel` | `boolean` | `false` | a click or tap (without dragging) peels the card from the pressed edge; use `click-peel` in templates |
 | `label` | `string` | — | `aria-label` of the canvas |
