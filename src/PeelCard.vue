@@ -21,6 +21,8 @@
     maxScale    Number   maximum zoom (1.35)
     hint        Boolean  show a wiggle hint on start (true)
     clickPeel   Boolean  a click or tap peels the card from the pressed edge (false)
+    autoSpeed   Number   speed of animations that do not follow the finger, i.e. started by peel() or a click-peel tap
+                         (1; 2 = twice as fast, 0.5 = twice as slow, 0 = no animation, jump to the final state)
     label       String   aria-label of the canvas
   Events
     grab        first touch of the card
@@ -182,6 +184,7 @@ export default {
     vignette: { type: Boolean, default: false },
     hint: { type: Boolean, default: true },
     clickPeel: { type: Boolean, default: false },
+    autoSpeed: { type: Number, default: 1 },
     label: { type: String, default: 'Card: drag the edge to peel it off' },
   },
   emits: ['grab', 'peel', 'change', 'toggle'],
@@ -330,7 +333,7 @@ export default {
         mode: 'idle',            // idle | drag | settle | hint | complete | fade | rest
         d: 0, ang: 0, g: [-W / 2, 0], nIn: [1, 0], p0: [0, 0], dT: 0, angT: 0, angBase: 0,
         alpha: 1, t: 0, dEnd: 0, velU: 0, lastDT: 0, lastTime: 0, interacted: false,
-        peeled: false, restick: false, pending: false, prog: false,
+        peeled: false, restick: false, pending: false, prog: false, auto: false,
       }
       const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
       const tap = { ok: false, x: 0, y: 0 }
@@ -386,11 +389,24 @@ export default {
         st.dT = Math.max(0, v[0] * u[0] + v[1] * u[1])
         trackVel(st.dT)
       }
-      function startComplete() {
+      // auto = started by peel() or a click-peel tap (not by letting go of a dragged card): autoSpeed applies to it
+      const autoSpeed = () => { const v = Number(props.autoSpeed); return Number.isFinite(v) ? Math.max(0, v) : 1 }
+      function startComplete(auto) {
         const u = dirOf(st.nIn, st.prog ? st.angT : st.ang)
         st.dEnd = dFullFor(st.g, u)
         st.alpha = 1
+        st.auto = !!auto
         st.mode = 'complete'
+        if (st.auto && autoSpeed() === 0) { st.d = st.dEnd; endFade() }
+      }
+      function endFade() {                              // the peeled card has faded out
+        st.alpha = 0; st.auto = false
+        if (!TOG) swapCards()
+        else { st.mode = 'rest'; if (!st.peeled) { st.peeled = true; emit('toggle', true) } }
+      }
+      function endUnpeel() {                            // the card is stuck back in place
+        st.d = 0; st.ang = 0; st.alpha = 1; st.prog = false; st.auto = false; st.mode = 'idle'; st.peeled = false
+        emit('toggle', false)
       }
       function endDrag() {
         if (st.mode !== 'drag') return
@@ -411,13 +427,15 @@ export default {
         const a = Math.max(-MAXANG, Math.min(MAXANG, (typeof angle === 'number' ? angle : PEEL_ANGLE) * Math.PI / 180))
         if (TOG && st.peeled && st.mode === 'rest') {   // reverse of the peel: fade in, then curl back down
           st.nIn = [1, 0]; st.g = [-W / 2, 0]; st.ang = st.angT = a; st.prog = true
-          st.dEnd = dFullFor(st.g, dirOf(st.nIn, a)); st.d = st.dEnd; st.t = 0; st.mode = 'unfade'; return
+          st.dEnd = dFullFor(st.g, dirOf(st.nIn, a)); st.d = st.dEnd; st.t = 0; st.auto = true; st.mode = 'unfade'
+          if (autoSpeed() === 0) endUnpeel()
+          return
         }
         if (TOG && st.peeled && st.mode === 'drag') { st.restick = false; st.mode = 'settle'; return }
         if (st.mode !== 'idle' && st.mode !== 'hint' && st.mode !== 'settle') return
         if (TOG && st.peeled) return
         st.interacted = true
-        st.nIn = [1, 0]; st.g = [-W / 2, 0]; st.ang = 0; st.angT = a; st.prog = true; startComplete()
+        st.nIn = [1, 0]; st.g = [-W / 2, 0]; st.ang = 0; st.angT = a; st.prog = true; startComplete(true)
       }
       api.peel = peel
       function startHint() {
@@ -456,7 +474,7 @@ export default {
         if (props.clickPeel && e.type === 'pointerup' && tap.ok && st.mode === 'drag' && !st.restick) {
           tap.ok = false; grabbing.value = false
           st.d = 0; st.ang = 0; st.angT = PEEL_ANGLE * Math.PI / 180; st.prog = true
-          startComplete()
+          startComplete(true)
           return
         }
         endDrag()
@@ -476,6 +494,7 @@ export default {
         emit('peel', gone); emit('change', topIdx)
       }
       function stepState(dt) {
+        const adt = st.auto ? dt * autoSpeed() : dt      // time step of the automatic transitions
         switch (st.mode) {
           case 'drag':
             if (st.pending) break
@@ -500,27 +519,24 @@ export default {
             break
           }
           case 'complete':
-            st.d += Math.max((st.dEnd - st.d) * (1 - Math.exp(-dt * 6)), 380 * dt)
+            st.d += Math.max((st.dEnd - st.d) * (1 - Math.exp(-adt * 6)), 380 * adt)
             if (st.prog) st.ang = st.angT * smooth(6, 70, st.d)   // a tilted fold line curls a corner at small d, so ramp the tilt in
             if (st.d >= st.dEnd) { st.d = st.dEnd; st.mode = 'fade'; st.t = 0 }
             break
           case 'rest':
             break
           case 'fade':
-            st.t += dt; st.alpha = Math.max(0, 1 - st.t / 0.28)
-            if (st.t >= 0.28) {
-              if (!TOG) swapCards()
-              else { st.mode = 'rest'; if (!st.peeled) { st.peeled = true; emit('toggle', true) } }
-            }
+            st.t += adt; st.alpha = Math.max(0, 1 - st.t / 0.28)
+            if (st.t >= 0.28) endFade()
             break
           case 'unfade':
-            st.t += dt; st.alpha = Math.min(1, st.alpha + dt / 0.28)
+            st.t += adt; st.alpha = Math.min(1, st.alpha + adt / 0.28)
             if (st.alpha >= 1) st.mode = 'unpeel'
             break
           case 'unpeel':
-            st.d -= Math.max((st.dEnd - st.d) * (1 - Math.exp(-dt * 6)), 380 * dt)
+            st.d -= Math.max((st.dEnd - st.d) * (1 - Math.exp(-adt * 6)), 380 * adt)
             st.ang = st.angT * smooth(6, 70, st.d)
-            if (st.d <= 0) { st.d = 0; st.ang = 0; st.prog = false; st.mode = 'idle'; st.peeled = false; emit('toggle', false) }
+            if (st.d <= 0) endUnpeel()
             break
         }
         // dragging a peeled card back: it becomes visible again

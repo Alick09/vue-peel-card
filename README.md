@@ -92,6 +92,7 @@ a fallback is drawn: the `bg` color and plain text.
 | `vignette` | `boolean` | `false` | darken the table toward the edges and add a faint grain |
 | `hint` | `boolean` | `true` | edge wiggle on start |
 | `clickPeel` | `boolean` | `false` | a click or tap (without dragging) peels the card from the pressed edge; use `click-peel` in templates |
+| `autoSpeed` | `number` | `1` | speed of animations that do not follow the finger, i.e. started by `peel()` or a `clickPeel` tap: `2` is twice as fast, `0.5` twice as slow, `0` skips the animation and jumps to the final state (events still fire). Releasing a dragged card is not affected |
 | `label` | `string` | — | `aria-label` of the canvas |
 
 ## Events

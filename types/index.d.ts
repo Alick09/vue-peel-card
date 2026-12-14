@@ -21,6 +21,7 @@ export interface PeelCardProps {
   vignette?: boolean
   hint?: boolean
   clickPeel?: boolean
+  autoSpeed?: number
   label?: string
 }
 
